@@ -1,0 +1,4 @@
+# NASM build outputs
+*.com
+*.obj
+*.lst
