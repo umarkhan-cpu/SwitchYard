@@ -1,6 +1,6 @@
 ; switches.asm - switch states, switch keys and switch drawing
 
-switchState: db 0, 0, 0, 0 ; selected route (0 or 1) of switch 1 to 4
+switchState:        db 0, 0, 0, 0 ; selected route (0 or 1) of switch 1 to 4
 
 ; subroutine to set every switch to route 0
 InitSwitches:

@@ -2,12 +2,12 @@
 [org 0x0100]
     jmp start
 
-oldtimer: dd 0 ; space for saving old timer isr
-oldkb: dd 0 ; space for saving old keyboard isr
-ticks: dw 0 ; timer ticks counted since the hook
-lastseen: dw 0 ; ticks already processed by the game
-lastkey: db 0 ; scan code of the last key pressed
-keyheld: db 0 ; scan code of the key currently held down
+oldtimer:           dd 0 ; space for saving old timer isr
+oldkb:              dd 0 ; space for saving old keyboard isr
+ticks:              dw 0 ; timer ticks counted since the hook
+lastseen:           dw 0 ; ticks already processed by the game
+lastkey:            db 0 ; scan code of the last key pressed
+keyheld:            db 0 ; scan code of the key currently held down
 
 %include "src/track.asm"
 %include "src/switches.asm"

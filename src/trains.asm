@@ -3,17 +3,17 @@
 
 ; the five train arrays and the three occupancy arrays are kept
 ; next to each other so that ResetTrains can clear them in one go
-tActive: times 8 db 0 ; 1 if the train is on the track
-tNode: times 8 db 0 ; node the train stands on
-tDest: times 8 db 0 ; destination station letter
-tInterval: times 8 db 0 ; ticks between two moves of this train
-tCount: times 8 db 0 ; ticks left until the next move
-occ: times 128 db 0 ; node is occupied now
-oldocc: times 128 db 0 ; node was occupied at start of the update
-claimed: times 128 db 0 ; node claimed by a train in this update
-reach1: db 'A', 'B', 'C', 'D' ; stations reachable from entry 1
-reach2: db 'B', 'C', 'D' ; stations reachable from entry 2
-rndseed: dw 1 ; seed of the random number generator
+tActive:            times 8 db 0 ; 1 if the train is on the track
+tNode:              times 8 db 0 ; node the train stands on
+tDest:              times 8 db 0 ; destination station letter
+tInterval:          times 8 db 0 ; ticks between two moves of this train
+tCount:             times 8 db 0 ; ticks left until the next move
+occ:                times 128 db 0 ; node is occupied now
+oldocc:             times 128 db 0 ; node was occupied at start of the update
+claimed:            times 128 db 0 ; node claimed by a train in this update
+reach1:             db 'A', 'B', 'C', 'D' ; stations reachable from entry 1
+reach2:             db 'B', 'C', 'D' ; stations reachable from entry 2
+rndseed:            dw 1 ; seed of the random number generator
 
 ; subroutine to get a pseudo random number
 ; input: cx=limit  output: ax = number from 0 to cx-1

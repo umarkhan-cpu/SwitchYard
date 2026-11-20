@@ -3,32 +3,32 @@
 ; node tables: every cell of the track is a node
 ; kind: 0 track, 1 switch, 2 station
 ; data: switch number for a switch, station letter for a station
-nodeRow: times 128 db 0
-nodeCol: times 128 db 0
-nodeNext0: times 128 db 0 ; next node (route 0 for a switch)
-nodeNext1: times 128 db 0 ; route 1 of a switch
-nodeKind: times 128 db 0
-nodeData: times 128 db 0
-nodeChar: times 128 db 0
-nodeCount: dw 0
-switchNode: db 8, 38, 86, 96 ; node of switch 1 to 4
-entranceNode: db 0, 30 ; node of entrance 1 and 2
+nodeRow:            times 128 db 0
+nodeCol:            times 128 db 0
+nodeNext0:          times 128 db 0 ; next node (route 0 for a switch)
+nodeNext1:          times 128 db 0 ; route 1 of a switch
+nodeKind:           times 128 db 0
+nodeData:           times 128 db 0
+nodeChar:           times 128 db 0
+nodeCount:          dw 0
+switchNode:         db 8, 38, 86, 96 ; node of switch 1 to 4
+entranceNode:       db 0, 30 ; node of entrance 1 and 2
 
-strTitle: db 'SWITCHYARD', 0
-strIn1: db 'IN1', 0
-strIn2: db 'IN2', 0
-strScore: db 'Score:', 0
-strMistakes: db 'Mistakes:', 0
-strTime: db 'Time:', 0
-strHelp1: db 'Keys 1-4 toggle switches 1-4.  Esc quits.', 0
-strHelp2: db 'Player 1: keys 1, 2.  Player 2: keys J, K.  Esc quits.', 0
-strHelp3: db 'A train shows its destination letter. Green route is selected.', 0
-strMenu1: db '1 - Single player', 0
-strMenu2: db '2 - Two player co-op', 0
-strMenu3: db 'Esc - Exit', 0
-strWin: db 'YOU WIN!', 0
-strLose: db 'GAME OVER', 0
-strReplay: db 'R - Replay      Esc - Exit', 0
+strTitle:           db 'SWITCHYARD', 0
+strIn1:             db 'IN1', 0
+strIn2:             db 'IN2', 0
+strScore:           db 'Score:', 0
+strMistakes:        db 'Mistakes:', 0
+strTime:            db 'Time:', 0
+strHelp1:           db 'Keys 1-4 toggle switches 1-4.  Esc quits.', 0
+strHelp2:           db 'Player 1: keys 1, 2.  Player 2: keys J, K.  Esc quits.', 0
+strHelp3:           db 'A train shows its destination letter. Green route is selected.', 0
+strMenu1:           db '1 - Single player', 0
+strMenu2:           db '2 - Two player co-op', 0
+strMenu3:           db 'Esc - Exit', 0
+strWin:             db 'YOU WIN!', 0
+strLose:            db 'GAME OVER', 0
+strReplay:          db 'R - Replay      Esc - Exit', 0
 
 ; subroutine to clear the screen
 clrscr:

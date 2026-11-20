@@ -1,18 +1,18 @@
 ; game_logic.asm - mode, score, mistakes, timer, speed increase, win and lose
 
-gameMode: db 1 ; 1 single player, 2 two player co-op
-score: dw 0 ; correct deliveries
-mistakes: dw 0 ; wrong deliveries
-elapsedTime: dw 0 ; seconds since the game started
-secondTicks: db 0 ; ticks counted towards the next second
-moveInterval: db 6 ; ticks between moves of newly spawned trains
-speedBoostApplied: db 0 ; one-time speed increase done
-spawnInterval: db 50 ; ticks between two spawn attempts
-spawnCount: db 1 ; ticks left until the next spawn attempt
-winTarget: dw 10 ; deliveries needed to win
-boostTarget: dw 6 ; deliveries that trigger the speed increase
-loseTarget: dw 5 ; mistakes that lose the game
-gameResult: db 0 ; 0 running, 1 win, 2 lose
+gameMode:           db 1 ; 1 single player, 2 two player co-op
+score:              dw 0 ; correct deliveries
+mistakes:           dw 0 ; wrong deliveries
+elapsedTime:        dw 0 ; seconds since the game started
+secondTicks:        db 0 ; ticks counted towards the next second
+moveInterval:       db 6 ; ticks between moves of newly spawned trains
+speedBoostApplied:  db 0 ; one-time speed increase done
+spawnInterval:      db 50 ; ticks between two spawn attempts
+spawnCount:         db 1 ; ticks left until the next spawn attempt
+winTarget:          dw 10 ; deliveries needed to win
+boostTarget:        dw 6 ; deliveries that trigger the speed increase
+loseTarget:         dw 5 ; mistakes that lose the game
+gameResult:         db 0 ; 0 running, 1 win, 2 lose
 
 ; subroutine to reset trains, switches, counters and timer
 ResetGame:
