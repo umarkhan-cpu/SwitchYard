@@ -33,16 +33,37 @@ gameResult:         db 0 ; 0 running, 1 win, 2 lose
 ; node tables: every cell of the track is a node
 ; kind: 0 track, 1 switch, 2 station
 ; data: switch number for a switch, station letter for a station
-nodeRow:            times 128 db 0
-nodeCol:            times 128 db 0
-nodeNext0:          times 128 db 0 ; next node (route 0 for a switch)
-nodeNext1:          times 128 db 0 ; route 1 of a switch
-nodeKind:           times 128 db 0
-nodeData:           times 128 db 0
-nodeChar:           times 128 db 0
+; node numbers are bytes, so the track can have at most 255 nodes
+MAXNODES            equ 256
+nodeRow:            times MAXNODES db 0
+nodeCol:            times MAXNODES db 0
+nodeNext0:          times MAXNODES db 0 ; next node (route 0 for a switch)
+nodeNext1:          times MAXNODES db 0 ; route 1 of a switch
+nodeKind:           times MAXNODES db 0
+nodeData:           times MAXNODES db 0
+nodeChar:           times MAXNODES db 0
 nodeCount:          dw 0
-switchNode:         db 8, 38, 86, 96 ; node of switch 1 to 4
-entranceNode:       db 0, 30 ; node of entrance 1 and 2
+switchNode:         db 8, 110, 75, 89 ; node of switch 1 to 4
+entranceNode:       db 0, 102 ; node of entrance 1 and 2
+
+; straight runs of the track, in the same layout as the project diagram
+; each run: row, column, row step, column step, number of cells, character
+; the last cell of a run leads to the first cell of the next run
+trackRuns:
+    db 5, 6, 0, 1, 9, '-'       ; nodes   0-8   entry 1 up to switch 1
+    db 4, 14, -1, 0, 2, '|'     ; nodes   9-10  switch 1 route 0 goes up
+    db 3, 15, 0, 1, 44, '-'     ; nodes  11-54  direct route to A
+    db 6, 14, 1, 0, 2, '|'      ; nodes  55-56  switch 1 route 1 goes down
+    db 8, 14, 0, 1, 45, '-'     ; nodes  57-101 shared track, switch 3, 4, C
+    db 12, 6, 0, 1, 9, '-'      ; nodes 102-110 entry 2 up to switch 2
+    db 13, 14, 1, 0, 2, '|'     ; nodes 111-112 switch 2 route 0 goes down
+    db 14, 15, 0, 1, 44, '-'    ; nodes 113-156 direct route to D
+    db 11, 14, -1, 0, 3, '|'    ; nodes 157-159 switch 2 route 1 goes up
+    db 7, 32, -1, 0, 3, '|'     ; nodes 160-162 switch 3 route 1 goes up
+    db 5, 33, 0, 1, 26, '-'     ; nodes 163-188 exit to B
+    db 9, 46, 1, 0, 3, '|'      ; nodes 189-191 switch 4 route 1 goes down
+    db 11, 47, 0, 1, 12, '-'    ; nodes 192-203 exit to the second D
+TRACKRUNS           equ 13
 
 ; ---------- switch data ----------
 
@@ -58,9 +79,9 @@ tNode:              times 8 db 0 ; node the train stands on
 tDest:              times 8 db 0 ; destination station letter
 tInterval:          times 8 db 0 ; ticks between two moves of this train
 tCount:             times 8 db 0 ; ticks left until the next move
-occ:                times 128 db 0 ; node is occupied now
-oldocc:             times 128 db 0 ; node was occupied at start of the update
-claimed:            times 128 db 0 ; node claimed by a train in this update
+occ:                times MAXNODES db 0 ; node is occupied now
+oldocc:             times MAXNODES db 0 ; node was occupied at start of the update
+claimed:            times MAXNODES db 0 ; node claimed by a train in this update
 reach1:             db 'A', 'B', 'C', 'D' ; stations reachable from entry 1
 reach2:             db 'B', 'C', 'D' ; stations reachable from entry 2
 rndseed:            dw 1 ; seed of the random number generator
@@ -331,83 +352,68 @@ MarkStation:
     mov [nodeData+bx], al
     ret
 
-; subroutine to build the fixed track
-; nodes 0-25 entry 1 to A, 26-29 branch of switch 1, 30-55 entry 2 to D,
-; 56-59 branch of switch 2, 60-106 shared track, 107-111 to B, 112-116 to D
+; subroutine to build the fixed track from the run table
 InitTrack:
     push ax
     push bx
     push cx
     push dx
+    push si
+    push di
     mov word [nodeCount], 0
-    mov dx, 0x0506 ; row 5, column 6
-    mov ax, 0x0001 ; move right
-    mov cx, 26
-    mov bl, '-'
-    call AddRun ; entry 1, switch 1 and station A
-    mov dx, 0x060E ; row 6, column 14
-    mov ax, 0x0100 ; move down
-    mov cx, 4
-    mov bl, '|'
-    call AddRun ; branch of switch 1
-    mov dx, 0x0F06 ; row 15, column 6
-    mov ax, 0x0001
-    mov cx, 26
-    mov bl, '-'
-    call AddRun ; entry 2, switch 2 and station D
-    mov dx, 0x0E0E ; row 14, column 14
-    mov ax, 0xFF00 ; move up
-    mov cx, 4
-    mov bl, '|'
-    call AddRun ; branch of switch 2
-    mov dx, 0x0A0E ; row 10, column 14
-    mov ax, 0x0001
-    mov cx, 47
-    mov bl, '-'
-    call AddRun ; shared track, switch 3, switch 4, station C
-    mov dx, 0x0928 ; row 9, column 40
-    mov ax, 0xFF00
-    mov cx, 5
-    mov bl, '|'
-    call AddRun ; branch of switch 3 up to station B
-    mov dx, 0x0B32 ; row 11, column 50
-    mov ax, 0x0100
-    mov cx, 5
-    mov bl, '|'
-    call AddRun ; branch of switch 4 down to the second D
-    mov byte [nodeNext0+29], 60 ; branch of switch 1 joins shared track
-    mov byte [nodeNext0+59], 60 ; branch of switch 2 joins shared track
+    mov si, trackRuns
+    mov di, TRACKRUNS
+nextrun:
+    mov dh, [si] ; row
+    mov dl, [si+1] ; column
+    mov ah, [si+2] ; row step
+    mov al, [si+3] ; column step
+    mov cl, [si+4] ; number of cells
+    xor ch, ch
+    mov bl, [si+5] ; character
+    call AddRun
+    add si, 6 ; next run
+    dec di
+    jnz nextrun
+    mov byte [nodeNext0+159], 57 ; branch of switch 2 joins shared track
+    mov byte [nodeChar+10], '+' ; corners
+    mov byte [nodeChar+57], '+'
+    mov byte [nodeChar+112], '+'
+    mov byte [nodeChar+162], '+'
+    mov byte [nodeChar+191], '+'
     mov bx, 8
     mov al, 0
-    mov dl, 26
-    call MarkSwitch ; switch 1: A or branch
-    mov bx, 38
+    mov dl, 55
+    call MarkSwitch ; switch 1: A or shared track
+    mov bx, 110
     mov al, 1
-    mov dl, 56
-    call MarkSwitch ; switch 2: D or branch
-    mov bx, 86
+    mov dl, 157
+    call MarkSwitch ; switch 2: D or shared track
+    mov bx, 75
     mov al, 2
-    mov dl, 107
+    mov dl, 160
     call MarkSwitch ; switch 3: continue or B
-    mov bx, 96
+    mov bx, 89
     mov al, 3
-    mov dl, 112
+    mov dl, 189
     call MarkSwitch ; switch 4: C or D
-    mov bx, 25
+    mov bx, 54
     mov al, 'A'
     call MarkStation
-    mov bx, 111
+    mov bx, 188
     mov al, 'B'
     call MarkStation
-    mov bx, 106
+    mov bx, 101
     mov al, 'C'
     call MarkStation
-    mov bx, 55
+    mov bx, 156
     mov al, 'D'
     call MarkStation
-    mov bx, 116
+    mov bx, 203
     mov al, 'D'
     call MarkStation
+    pop di
+    pop si
     pop dx
     pop cx
     pop bx
@@ -499,7 +505,7 @@ ResetTrains:
     mov cx, 40 ; five arrays of eight bytes
     rep stosb
     mov di, occ
-    mov cx, 384 ; three arrays of 128 bytes
+    mov cx, 3*MAXNODES ; three arrays of MAXNODES bytes
     rep stosb
     pop es
     pop di
@@ -628,11 +634,11 @@ MoveTrains:
     cld
     mov si, occ
     mov di, oldocc
-    mov cx, 128
+    mov cx, MAXNODES
     rep movsb ; remember occupancy at start of update
     mov di, claimed
     xor al, al
-    mov cx, 128
+    mov cx, MAXNODES
     rep stosb ; nothing is claimed yet
     xor si, si ; first train
 nexttrain:
@@ -691,6 +697,7 @@ ResetGame:
     mov word [elapsedTime], 0
     mov byte [secondTicks], 0
     mov byte [moveInterval], 6
+    mov byte [spawnInterval], 50 ; normal spawn rate
     mov byte [speedBoostApplied], 0
     mov byte [spawnCount], 1 ; first train comes at once
     mov byte [gameResult], 0
@@ -716,6 +723,10 @@ ApplySpeedBoost:
     mov byte [moveInterval], 1 ; minimum of one tick
 boostok:
     call HalveTrainIntervals ; halve it for trains on the track
+    shr byte [spawnInterval], 1 ; spawn twice as often so that the
+    jnz spawnok                 ; faster trains still fill the track
+    mov byte [spawnInterval], 1
+spawnok:
     ret
 
 ; subroutine called when a train reaches its matching station
@@ -776,7 +787,74 @@ tickmove:
 
 ; ---------- drawing ----------
 
-; subroutine to draw every cell of the track
+; subroutine to find the train standing on a node
+; input: si=node  output: carry set and al=destination letter if a train is there
+TrainLetter:
+    push bx
+    push cx
+    mov cx, si ; cl = node to look for
+    xor bx, bx ; train index
+findtrain:
+    cmp byte [tActive+bx], 0
+    je findnext
+    cmp [tNode+bx], cl
+    je foundtrain
+findnext:
+    inc bx
+    cmp bx, 8
+    jne findtrain
+    clc ; no train on this node
+    jmp findend
+foundtrain:
+    mov al, [tDest+bx]
+    stc ; train found
+findend:
+    pop cx
+    pop bx
+    ret
+
+; subroutine to find the colour of a plain track cell
+; the first cell of the selected route of a switch is green, of the other route red
+; input: si=node  output: ah=attribute
+RouteAttr:
+    push bx
+    push cx
+    push di
+    mov ah, 0x07 ; normal attribute
+    mov cx, si ; cl = node to look for
+    xor bx, bx ; switch index
+routeloop:
+    mov di, [switchNode+bx]
+    and di, 0x00FF ; di = node of the switch
+    cmp [nodeNext0+di], cl
+    jne checkr1
+    mov ah, 0x04 ; first cell of route 0: red
+    cmp byte [switchState+bx], 0
+    jne routedone
+    mov ah, 0x0A ; green when route 0 is selected
+    jmp routedone
+checkr1:
+    cmp [nodeNext1+di], cl
+    jne routenext
+    mov ah, 0x04 ; first cell of route 1: red
+    cmp byte [switchState+bx], 1
+    jne routedone
+    mov ah, 0x0A ; green when route 1 is selected
+    jmp routedone
+routenext:
+    inc bx
+    cmp bx, 4
+    jne routeloop
+routedone:
+    pop di
+    pop cx
+    pop bx
+    ret
+
+; subroutine to draw every cell of the track, switches and trains
+; each cell is written once per frame with its final character and colour,
+; so no cell shows a wrong colour for a moment (that caused flicker)
+; priority: train, switch box, station letter, route colour, plain track
 DrawTrack:
     push ax
     push dx
@@ -787,8 +865,13 @@ drawnode:
     je drawtrackend
     mov dh, [nodeRow+si]
     mov dl, [nodeCol+si]
-    mov al, [nodeChar+si]
-    mov ah, 0x07 ; normal attribute
+    cmp byte [occ+si], 0
+    je notrain
+    call TrainLetter ; al = letter of the train on this cell
+    jnc notrain
+    call LetterAttr
+    jmp putnode
+notrain:
     cmp byte [nodeKind+si], 1
     jne notswitch
     mov al, [nodeData+si]
@@ -797,9 +880,13 @@ drawnode:
     jmp putnode
 notswitch:
     cmp byte [nodeKind+si], 2
-    jne putnode
+    jne notstation
     mov al, [nodeData+si] ; station letter
     call LetterAttr
+    jmp putnode
+notstation:
+    mov al, [nodeChar+si]
+    call RouteAttr ; green, red or normal
 putnode:
     call PutChar
     inc si
@@ -807,78 +894,6 @@ putnode:
 drawtrackend:
     pop si
     pop dx
-    pop ax
-    ret
-
-; subroutine to show the selected route of every switch
-; the first cell of the selected route is green, the other one red
-DrawSwitches:
-    push ax
-    push bx
-    push dx
-    push si
-    push di
-    xor si, si ; switch index
-drawswitch:
-    mov bl, [switchNode+si]
-    xor bh, bh
-    mov di, bx ; di = node of the switch
-    mov bl, [nodeNext0+di] ; first cell of route 0
-    xor bh, bh
-    mov ah, 0x04 ; red
-    cmp byte [switchState+si], 0
-    jne route0
-    mov ah, 0x0A ; green
-route0:
-    mov dh, [nodeRow+bx]
-    mov dl, [nodeCol+bx]
-    mov al, [nodeChar+bx]
-    call PutChar
-    mov bl, [nodeNext1+di] ; first cell of route 1
-    xor bh, bh
-    mov ah, 0x04
-    cmp byte [switchState+si], 1
-    jne route1
-    mov ah, 0x0A
-route1:
-    mov dh, [nodeRow+bx]
-    mov dl, [nodeCol+bx]
-    mov al, [nodeChar+bx]
-    call PutChar
-    inc si
-    cmp si, 4
-    jne drawswitch
-    pop di
-    pop si
-    pop dx
-    pop bx
-    pop ax
-    ret
-
-; subroutine to draw every train as its destination letter
-DrawTrains:
-    push ax
-    push bx
-    push dx
-    push si
-    xor si, si
-drawtrain:
-    cmp byte [tActive+si], 0
-    je drawtrainnext
-    mov bl, [tNode+si]
-    xor bh, bh
-    mov dh, [nodeRow+bx]
-    mov dl, [nodeCol+bx]
-    mov al, [tDest+si]
-    call LetterAttr
-    call PutChar
-drawtrainnext:
-    inc si
-    cmp si, 8
-    jne drawtrain
-    pop si
-    pop dx
-    pop bx
     pop ax
     ret
 
@@ -931,7 +946,7 @@ DrawFrame:
     mov dx, 0x0502
     mov si, strIn1
     call PrintStr
-    mov dx, 0x0F02
+    mov dx, 0x0C02 ; row 12, next to entrance 2
     mov si, strIn2
     call PrintStr
     mov ah, 0x07
@@ -1000,9 +1015,7 @@ showresult:
 
 ; subroutine to draw track, switches, trains and status
 DrawGame:
-    call DrawTrack
-    call DrawSwitches
-    call DrawTrains
+    call DrawTrack ; track, switches, route colours and trains in one pass
     call DrawStatus
     ret
 
