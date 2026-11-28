@@ -1,16 +1,3 @@
-; SwitchYard - a train switching game for DOS
-; assemble with: nasm 25L-3089_25L-3056.asm -o runner.com
-;
-; How the program works, in short:
-;   1. The timer interrupt (INT 8) and keyboard interrupt (INT 9) are hooked.
-;      The timer routine only counts ticks, the keyboard routine only
-;      remembers the last key pressed.
-;   2. The track is stored as a list of cells called nodes. Every node knows
-;      its screen row and column, and which node comes after it.
-;   3. The main loop reads keys to flip switches. Every time the tick count
-;      changes it runs one game tick (clock, spawn, move, check) and redraws.
-;   4. Before returning to DOS the old interrupt vectors are put back.
-
 [org 0x0100]
                 jmp start
 
