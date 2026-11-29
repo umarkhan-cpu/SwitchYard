@@ -480,3 +480,506 @@ clearnode:
     jne clearnode
     pop si
     ret
+
+SpawnTrain:
+    push ax
+    push bx
+    push cx
+    push si
+    push di
+    mov si, 0
+findslot:
+    cmp byte [tActive+si], 0
+    je gotslot
+    inc si
+    cmp si, 8
+    jne findslot
+    jmp spawnend
+gotslot:
+    mov cx, 2
+    call RandomMod
+    mov di, ax
+    mov bl, [entranceNode+di]
+    mov bh, 0
+    cmp byte [occ+bx], 0
+    je entranceok
+    xor di, 1 ; try the other entrance
+    mov bl, [entranceNode+di]
+    mov bh, 0
+    cmp byte [occ+bx], 0
+    jne spawnend
+entranceok:
+    mov [tNode+si], bl
+    mov byte [occ+bx], 1
+    cmp di, 0
+    jne entrance2
+    mov cx, 4
+    call RandomMod
+    mov bx, ax
+    mov al, [reach1+bx]
+    jmp setdest
+entrance2:
+    mov cx, 3
+    call RandomMod
+    mov bx, ax
+    mov al, [reach2+bx]
+setdest:
+    mov [tDest+si], al
+    mov byte [tActive+si], 1
+spawnend:
+    pop di
+    pop si
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; input: si=train, moves only if the next cell was free at the start of the update and is not claimed
+TryMove:
+    push ax
+    push bx
+    push di
+    mov bl, [tNode+si]
+    mov bh, 0
+    mov al, [nodeNext0+bx]
+    cmp byte [nodeKind+bx], 1
+    jne gotnext
+    mov al, [nodeData+bx]
+    mov ah, 0
+    mov di, ax
+    mov al, [nodeNext0+bx]
+    cmp byte [switchState+di], 0
+    je gotnext
+    mov al, [nodeNext1+bx]
+gotnext:
+    mov ah, 0
+    mov di, ax
+    cmp byte [nodeKind+di], 2
+    je arrive
+    cmp byte [oldocc+di], 0 ; occupied at the start of the update
+    jne trydone
+    cmp byte [claimed+di], 0 ; claimed by another train
+    jne trydone
+    mov byte [claimed+di], 1
+    mov byte [occ+bx], 0
+    mov byte [occ+di], 1
+    mov [tNode+si], al
+    jmp trydone
+arrive:
+    mov byte [occ+bx], 0
+    mov byte [tActive+si], 0
+    mov al, [nodeData+di]
+    cmp al, [tDest+si]
+    jne wrongstation
+    call AddScore
+    jmp trydone
+wrongstation:
+    call AddMistake
+trydone:
+    pop di
+    pop bx
+    pop ax
+    ret
+
+MoveTrains:
+    push ax
+    push si
+    mov si, 0
+copynode:
+    mov al, [occ+si]
+    mov [oldocc+si], al
+    mov byte [claimed+si], 0
+    inc si
+    cmp si, 256
+    jne copynode
+    mov si, 0
+nexttrain:
+    cmp byte [tActive+si], 0
+    je trainskip
+    call TryMove
+trainskip:
+    inc si
+    cmp si, 8
+    jne nexttrain
+    pop si
+    pop ax
+    ret
+
+; ---------- game logic ----------
+
+ResetGame:
+    push ax
+    call InitSwitches
+    call ResetTrains
+    mov word [score], 0
+    mov word [mistakes], 0
+    mov word [elapsedTime], 0
+    mov byte [secondTicks], 0
+    mov byte [moveInterval], 6
+    mov byte [moveCount], 6
+    mov byte [spawnInterval], 50
+    mov byte [spawnCount], 1
+    mov byte [boostDone], 0
+    mov byte [gameResult], 0
+    mov word [winTarget], 10
+    mov word [boostTarget], 6
+    cmp byte [gameMode], 2
+    jne resettime
+    mov word [winTarget], 20
+    mov word [boostTarget], 12
+resettime:
+    mov ax, [ticks]
+    mov [lastseen], ax ; ignore ticks counted before the game
+    mov [rndseed], ax
+    pop ax
+    ret
+
+ApplySpeedBoost:
+    push ax
+    mov byte [boostDone], 1
+    mov al, [moveInterval]
+    shr al, 1 ; divide by 2
+    cmp al, 0
+    jne boostok
+    mov al, 1 ; minimum one tick
+boostok:
+    mov [moveInterval], al
+    cmp [moveCount], al
+    jbe countok
+    mov [moveCount], al
+countok:
+    ; keeps 5+ trains on screen after the boost
+    mov al, [spawnInterval]
+    shr al, 1 ; divide by 2
+    mov [spawnInterval], al
+    pop ax
+    ret
+
+AddScore:
+    push ax
+    inc word [score]
+    cmp byte [boostDone], 1
+    je scoreend
+    mov ax, [score]
+    cmp ax, [boostTarget]
+    jb scoreend
+    call ApplySpeedBoost
+scoreend:
+    pop ax
+    ret
+
+AddMistake:
+    inc word [mistakes]
+    ret
+
+CheckGameOver:
+    push ax
+    mov ax, [score]
+    cmp ax, [winTarget]
+    jb checklose
+    mov byte [gameResult], 1
+    jmp checkend
+checklose:
+    cmp word [mistakes], 5
+    jb checkend
+    mov byte [gameResult], 2
+checkend:
+    pop ax
+    ret
+
+GameTick:
+    push ax
+    inc byte [secondTicks]
+    cmp byte [secondTicks], 18 ; 18 ticks are about one second
+    jne tickspawn
+    mov byte [secondTicks], 0
+    inc word [elapsedTime]
+tickspawn:
+    dec byte [spawnCount]
+    jnz tickmove
+    mov al, [spawnInterval]
+    mov [spawnCount], al
+    call SpawnTrain
+tickmove:
+    dec byte [moveCount]
+    jnz tickcheck
+    mov al, [moveInterval]
+    mov [moveCount], al
+    call MoveTrains
+tickcheck:
+    call CheckGameOver
+    pop ax
+    ret
+
+; ---------- drawing ----------
+
+; input: si=node  output: al=letter of the train on it, 0 if none
+TrainLetter:
+    push bx
+    push cx
+    mov cx, si
+    mov bx, 0
+findtrain:
+    cmp byte [tActive+bx], 0
+    je findnext
+    cmp [tNode+bx], cl
+    je foundtrain
+findnext:
+    inc bx
+    cmp bx, 8
+    jne findtrain
+    mov al, 0
+    jmp findend
+foundtrain:
+    mov al, [tDest+bx]
+findend:
+    pop cx
+    pop bx
+    ret
+
+; input: si=node  output: ah=green/red on the first cell of a route, else grey
+RouteAttr:
+    push bx
+    push cx
+    push dx
+    push di
+    mov ah, 0x07
+    mov cx, si
+    mov bx, 0
+routeloop:
+    mov dl, [switchNode+bx]
+    mov dh, 0
+    mov di, dx
+    cmp [nodeNext0+di], cl
+    jne checkroute1
+    mov ah, 0x04
+    cmp byte [switchState+bx], 0
+    jne routedone
+    mov ah, 0x0A
+    jmp routedone
+checkroute1:
+    cmp [nodeNext1+di], cl
+    jne routenext
+    mov ah, 0x04
+    cmp byte [switchState+bx], 1
+    jne routedone
+    mov ah, 0x0A
+    jmp routedone
+routenext:
+    inc bx
+    cmp bx, 4
+    jne routeloop
+routedone:
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+; every cell is written once per frame, so nothing flickers
+DrawTrack:
+    push ax
+    push dx
+    push si
+    mov si, 0
+drawnode:
+    cmp si, [nodeCount]
+    je drawtrackend
+    mov dh, [nodeRow+si]
+    mov dl, [nodeCol+si]
+    call TrainLetter
+    cmp al, 0
+    je notrain
+    call LetterAttr
+    jmp putnode
+notrain:
+    cmp byte [nodeKind+si], 1
+    jne notswitch
+    mov al, [nodeData+si]
+    add al, '1'
+    mov ah, 0x6F
+    jmp putnode
+notswitch:
+    cmp byte [nodeKind+si], 2
+    jne plaintrack
+    mov al, [nodeData+si]
+    call LetterAttr
+    jmp putnode
+plaintrack:
+    mov al, [nodeChar+si]
+    call RouteAttr
+putnode:
+    call PutChar
+    inc si
+    jmp drawnode
+drawtrackend:
+    pop si
+    pop dx
+    pop ax
+    ret
+
+DrawStatus:
+    push ax
+    push cx
+    push dx
+    push si
+    mov ah, 0x0E
+    mov dh, 1
+    mov dl, 2
+    mov si, strScore
+    call PrintStr
+    mov dl, 16
+    mov si, strMistakes
+    call PrintStr
+    mov dl, 34
+    mov si, strTime
+    call PrintStr
+    mov cx, 3
+    mov dl, 9
+    mov ax, [score]
+    call PrintNum
+    mov dl, 26
+    mov ax, [mistakes]
+    call PrintNum
+    mov cx, 4
+    mov dl, 40
+    mov ax, [elapsedTime]
+    call PrintNum
+    pop si
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+DrawFrame:
+    push ax
+    push dx
+    push si
+    call clrscr
+    mov ah, 0x0E
+    mov dh, 0
+    mov dl, 34
+    mov si, strTitle
+    call PrintStr
+    mov dh, 5
+    mov dl, 2
+    mov si, strIn1
+    call PrintStr
+    mov dh, 12
+    mov si, strIn2
+    call PrintStr
+    mov ah, 0x07
+    mov dh, 21
+    mov si, strHelp3
+    call PrintStr
+    mov dh, 23
+    mov si, strHelp1
+    cmp byte [gameMode], 2
+    jne drawhelp
+    mov si, strHelp2
+drawhelp:
+    call PrintStr
+    pop si
+    pop dx
+    pop ax
+    ret
+
+DrawMenu:
+    push ax
+    push dx
+    push si
+    call clrscr
+    mov ah, 0x0E
+    mov dh, 8
+    mov dl, 34
+    mov si, strTitle
+    call PrintStr
+    mov ah, 0x07
+    mov dh, 11
+    mov dl, 28
+    mov si, strMenu1
+    call PrintStr
+    mov dh, 12
+    mov si, strMenu2
+    call PrintStr
+    mov dh, 14
+    mov si, strMenu3
+    call PrintStr
+    pop si
+    pop dx
+    pop ax
+    ret
+
+DrawResult:
+    push ax
+    push dx
+    push si
+    mov ah, 0x2F
+    mov si, strWin
+    cmp byte [gameResult], 1
+    je showresult
+    mov ah, 0x4F
+    mov si, strLose
+showresult:
+    mov dh, 18
+    mov dl, 32
+    call PrintStr
+    mov ah, 0x0F
+    mov dh, 19
+    mov dl, 24
+    mov si, strReplay
+    call PrintStr
+    pop si
+    pop dx
+    pop ax
+    ret
+
+; ==================== MAIN PROGRAM ====================
+
+start:
+    call InstallInterrupts
+    call InitTrack
+menu:
+    call DrawMenu
+menuwait:
+    call GetKey
+    cmp al, 0x01
+    je quit
+    cmp al, 0x02
+    je single
+    cmp al, 0x03
+    jne menuwait
+    mov byte [gameMode], 2
+    jmp playgame
+single:
+    mov byte [gameMode], 1
+playgame:
+    call ResetGame
+    call DrawFrame
+gameloop:
+    call GetKey
+    cmp al, 0x01
+    je quit
+    call HandleInput
+    mov ax, [ticks]
+    cmp ax, [lastseen]
+    je gameloop
+    inc word [lastseen]
+    call GameTick
+    call DrawTrack
+    call DrawStatus
+    cmp byte [gameResult], 0
+    je gameloop
+    call DrawResult
+resultwait:
+    call GetKey
+    cmp al, 0x01
+    je quit
+    cmp al, 0x13
+    je playgame
+    jmp resultwait
+quit:
+    call RestoreInterrupts
+    call clrscr
+    mov ax, 0x4c00
+    int 0x21
